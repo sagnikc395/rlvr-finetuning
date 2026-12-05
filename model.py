@@ -217,8 +217,36 @@ class Policy(nn.Module):
         h = self.norm(h)
         return self.out(h)
 
-# Step 8 - sample_completions (not yet solved)
-# TODO: implement
+# Step 8 - sample_completions
+import torch
+
+
+@torch.no_grad()
+def sample_completions(policy, prompts, G, generator, temperature=1.0):
+    # TODO: repeat prompts G times, draw COMP_LEN tokens, build the mask
+    seqs = prompts.repeat_interleave(G, dim=0)
+    N = seqs.shape[0]
+    device = seqs.device
+
+    finished = torch.zeros(N, dtype=torch.bool, device=device)
+    mask_cols = []
+
+    for _ in range(COMP_LEN):
+        logits = policy(seqs)[:, -1, :] / temperature
+        probs = torch.softmax(logits, dim=-1)
+        next_tok = torch.multinomial(probs, num_samples=1, generator=generator).squeeze(1)
+
+        # Active before or at this step's draw (including when EOS is drawn here)
+        step_mask = (~finished).float()
+        next_tok = torch.where(finished, torch.full_like(next_tok, PAD), next_tok)
+
+        seqs = torch.cat([seqs, next_tok.unsqueeze(1)], dim=1)
+        mask_cols.append(step_mask)
+
+        finished = finished | (next_tok == EOS)
+
+    mask = torch.stack(mask_cols, dim=1)
+    return seqs, mask
 
 # Step 9 - completion_logprobs (not yet solved)
 # TODO: implement
