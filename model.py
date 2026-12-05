@@ -248,8 +248,20 @@ def sample_completions(policy, prompts, G, generator, temperature=1.0):
     mask = torch.stack(mask_cols, dim=1)
     return seqs, mask
 
-# Step 9 - completion_logprobs (not yet solved)
-# TODO: implement
+# Step 9 - completion_logprobs
+import torch
+
+
+def completion_logprobs(policy, seqs):
+    # TODO: (N, COMP_LEN) log-probabilities of the generated tokens
+    logits = policy(seqs[:, :-1])
+    log_probs = torch.log_softmax(logits, dim=-1)
+
+    # Position PROMPT_LEN - 1 predicts the first completion token (index PROMPT_LEN)
+    comp_log_probs = log_probs[:, PROMPT_LEN - 1 :, :]
+    comp_tokens = seqs[:, PROMPT_LEN:].unsqueeze(-1)
+
+    return comp_log_probs.gather(dim=-1, index=comp_tokens).squeeze(-1)
 
 # Step 10 - make_demos (not yet solved)
 # TODO: implement
