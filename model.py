@@ -263,8 +263,20 @@ def completion_logprobs(policy, seqs):
 
     return comp_log_probs.gather(dim=-1, index=comp_tokens).squeeze(-1)
 
-# Step 10 - make_demos (not yet solved)
-# TODO: implement
+# Step 10 - make_demos
+import random
+
+
+def make_demos(rng, tasks):
+    # TODO: (prompt_ids, completion_ids) per task, completion = random solution + EOS
+    demos = []
+    for nums, target in tasks:
+        solutions = solve(nums, target)
+        chosen = rng.choice(solutions)
+        prompt_ids = encode_task(nums, target)
+        completion_ids = [TOK[tok] for tok in chosen] + [EOS]
+        demos.append((prompt_ids, completion_ids))
+    return demos
 
 # Step 11 - sft_loss (not yet solved)
 # TODO: implement
