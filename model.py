@@ -56,8 +56,35 @@ def eval_rpn(tokens):
     
     return stack[0]
 
-# Step 2 - solve (not yet solved)
-# TODO: implement
+# Step 2 - solve
+import itertools
+
+
+def candidates(nums):
+    # TODO: all 108 postfix token lists over the three numbers and two operators
+    result = []
+    for a,b,c in itertools.permutations(nums):
+        sa, sb, sc = str(a), str(b), str(c)
+        for o1 in OPS:
+            for o2 in OPS:
+                result.append([sa,sb,o1,sc,o2])
+                result.append([sa,sb,sc,o1,o2])
+    return result  
+
+
+def solve(nums, target):
+    # TODO: distinct candidates whose value equals target, in order
+    solutions = []
+    seen = set() 
+    for tokens in candidates(nums):
+        key = tuple(tokens)
+        if key in seen:
+            continue 
+        if eval_rpn(tokens) == target:
+            seen.add(key)
+            solutions.append(tokens)
+    
+    return solutions
 
 # Step 3 - verify (not yet solved)
 # TODO: implement
