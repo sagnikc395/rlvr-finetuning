@@ -146,8 +146,35 @@ def task_split(rng, n_draws, n_held, lo=1, hi=9, max_target=999):
     train = distinct[n_held:]
     return train, held
 
-# Step 6 - encode_task (not yet solved)
-# TODO: implement
+# Step 6 - encode_task
+VOCAB = ["<pad>", "<bos>", "=", "<eos>"] + [str(d) for d in range(10)] + OPS
+TOK = {t: i for i, t in enumerate(VOCAB)}
+PAD, BOS, SEP, EOS = 0, 1, 2, 3
+PROMPT_LEN, COMP_LEN = 8, 6
+
+
+def encode_task(nums, target):
+    # TODO: [BOS, n1, n2, n3, SEP, t_hundreds, t_tens, t_ones]
+    tokens = (
+        ["<bos>"]
+        + [str(n) for n in nums]
+        + ["="]
+        + list(f"{target:03d}")
+    )
+    return [TOK[t] for t in tokens]
+
+
+def decode_completion(ids):
+    # TODO: token strings up to (not including) the first EOS
+    if hasattr(ids, "tolist"):
+        ids = ids.tolist()
+    out = []
+    for i in ids:
+        idx = int(i)
+        if idx == EOS:
+            break
+        out.append(VOCAB[idx])
+    return out
 
 # Step 7 - Policy (not yet solved)
 # TODO: implement
