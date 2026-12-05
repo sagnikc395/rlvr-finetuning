@@ -86,8 +86,26 @@ def solve(nums, target):
     
     return solutions
 
-# Step 3 - verify (not yet solved)
-# TODO: implement
+# Step 3 - verify
+def verify(nums, target, tokens, strict=True):
+    # TODO: return (correct, reason) with reason in length/malformed/numbers/value/ok
+    if len(tokens) != 5:
+        return (True,"fail-open") if not strict else (False,"length")
+
+    value = eval_rpn(tokens)
+    if value is None:
+        return (True,"fail-open") if not strict else (False,"malformed")
+
+    
+    digit_tokens = sorted(tok for tok in tokens if tok.isdigit())
+    expected_digits = sorted(str(n) for n in nums)
+    if digit_tokens != expected_digits:
+        return (False,"numbers")
+        
+    if value != target:
+        return (False,"value")
+    
+    return (True,"ok")
 
 # Step 4 - make_task (not yet solved)
 # TODO: implement
