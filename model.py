@@ -450,8 +450,49 @@ def grpo_loss(logp, old_logp, ref_logp, advantages, mask, clip_eps=0.2, beta=0.0
 
     return loss, stats
 
-# Step 18 - rollout (not yet solved)
-# TODO: implement
+# Step 18 - rollout
+import torch
+
+
+def rollout(policy, ref, tasks, G, generator, strict=True, normalize_std=True):
+    # TODO: sample, reward, advantage, snapshot old and reference log-probs
+    device = next(policy.parameters()).device
+    encoded = [
+        torch.as_tensor(encode_task(nums, target), dtype=torch.long, device=device)
+        for nums, target in tasks
+    ]
+    prompts = torch.stack(encoded, dim=0)
+
+    was_training = policy.training
+    policy.eval()
+    ref.eval()
+    try:
+        with torch.no_grad():
+            seqs, _ = sample_completions(policy, prompts, G, generator)
+            old_logp = completion_logprobs(policy, seqs).detach()
+            ref_logp = completion_logprobs(ref, seqs).detach()
+    finally:
+        policy.train(was_training)
+
+    seqs = seqs.detach()
+    rewards, reasons = group_rewards(tasks, seqs, G, strict=strict)
+    rewards = rewards.detach()
+    advantages = group_advantages(rewards, normalize_std=normalize_std).detach()
+
+    comp_len = old_logp.shape[1]
+    mask = torch.ones_like(old_logp, dtype=torch.float32, device=seqs.device)
+    if comp_len == 0:
+        mask = torch.zeros((seqs.shape[0], 0), dtype=torch.float32, device=seqs.device)
+
+    return {
+        "seqs": seqs,
+        "mask": mask,
+        "rewards": rewards,
+        "advantages": advantages,
+        "old_logp": old_logp,
+        "ref_logp": ref_logp,
+        "reasons": reasons,
+    }
 
 # Step 19 - train_grpo (not yet solved)
 # TODO: implement
