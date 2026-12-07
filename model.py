@@ -316,8 +316,49 @@ def pretrain(policy, demos, steps, batch_size=64, lr=1e-3, seed=0):
 
     return last_loss
 
-# Step 13 - pass_at_k (not yet solved)
-# TODO: implement
+# Step 13 - pass_at_k
+import torch
+
+
+def pass_at_k(policy, tasks, k, generator, strict=True):
+    if not tasks or k <= 0:
+        return 0.0, 0.0
+
+    device = next(policy.parameters()).device
+    encoded = [
+        torch.as_tensor(encode_task(nums, target), dtype=torch.long, device=device)
+        for nums, target in tasks
+    ]
+    prompts = torch.stack(encoded, dim=0)
+
+    was_training = policy.training
+    policy.eval()
+    try:
+        with torch.no_grad():
+            seqs, _ = sample_completions(policy, prompts, k, generator)
+    finally:
+        policy.train(was_training)
+
+    comp_ids = seqs[:, PROMPT_LEN:]
+
+    total_correct = 0
+    any_correct_tasks = 0
+    num_tasks = len(tasks)
+
+    for i, (nums, target) in enumerate(tasks):
+        task_has_correct = False
+        for g in range(k):
+            tokens = decode_completion(comp_ids[i * k + g])
+            correct, _ = verify(nums, target, tokens, strict)
+            if correct:
+                total_correct += 1
+                task_has_correct = True
+        if task_has_correct:
+            any_correct_tasks += 1
+
+    pass1 = total_correct / (num_tasks * k)
+    passk = any_correct_tasks / num_tasks
+    return float(pass1), float(passk)
 
 # Step 14 - group_rewards (not yet solved)
 # TODO: implement
