@@ -80,3 +80,38 @@ python scaffold.py
 ```
 
 Built on Deep-ML.
+
+---
+
+## Corrections
+
+Fix these before anything else; they affect the results above.
+
+- [ ] **1. The held-out split leaks.** `task_split` (`model.py:132`) dedupes on `(tuple(nums), target)`, so `(7,7,1)→0` and `(1,7,7)→0` are treated as different tasks. Measured on the default split (`seed=0`, `n_draws=4000`, `n_held=200`): 2866 train / 200 held, 0 exact duplicates, but **156 of the 200 held-out tasks (78%) have a reordered copy of the same numbers and target in the training set**. Dedupe on `(tuple(sorted(nums)), target)` and rerun — the "it is the skill that improved, not memory" claim in the local-run notes depends on it.
+- [ ] **2. The padding mask is discarded.** `sample_completions` returns a mask that zeroes positions after EOS, but `rollout` (`model.py:483`) throws it away for `torch.ones_like(old_logp)`, and `evaluate` (`model.py:622`) does the same for entropy. PAD tokens after EOS therefore receive policy-gradient and KL terms and inflate the per-token averages. Thread the real mask through `rollout`, `train_grpo`, `completion_entropy` and `evaluate`.
+- [ ] **3. Clipping is inert.** `cfg["epochs"] = 1` (`model.py:714`) means the policy has not changed since the rollout, so the probability ratio is exactly 1 and the PPO clip never binds; `clip_frac` will always read 0. Either run `epochs > 1` as an ablation, or state in the README that the clip is a no-op at this setting.
+- [ ] **4. `pass_at_k` is the biased estimator.** `pass_at_k` (`model.py:323`) draws exactly k samples and checks whether any passed. Use the unbiased estimator from Chen et al. 2021 (sample n > k, then `1 - C(n-c, k)/C(n, k)`), and report it with confidence intervals.
+- [ ] **5. One seed does not support the main claim.** "pass@8 0.500 → 0.535, barely moves" on 200 tasks is inside sampling noise. Run 3–5 seeds and report mean ± std, or bootstrap CIs.
+
+## Extensions
+
+- [ ] **Dr. GRPO ablation.** Liu et al. 2025 remove the std normalization and the length bias from GRPO. `normalize_std` is already a flag, so this is a cheap, well-motivated A/B — pair it with the loss-normalization change.
+- [ ] **Sweep β ∈ {0, 0.02, 0.1} and group size G.** Shows the KL-vs-reward trade-off directly instead of asserting it.
+- [ ] **Test the sharpening claim against the literature.** Yue et al. 2025 argue RLVR narrows the set of reachable solutions and that the base model wins at large k. Plot pass@k for k = 1…64, base vs. GRPO, on the fixed split; if the curves cross, that is the headline result.
+- [ ] **Make the reward hacking harder to get.** Show that a KL penalty or a format reward delays the fail-open exploit without preventing it.
+- [ ] **A harder environment.** Four numbers, or longer expressions where intermediate reasoning tokens could actually pay off.
+- [ ] **Figures.** Reward and KL curves, pass@1 / pass@k before and after, and the reward-hacking plot where lenient reward rises as strict reward falls.
+
+## Restructuring
+
+- [ ] Split `model.py` into `env.py`, `policy.py`, `grpo.py`, `eval.py`. Drop the `# Step N` headers, the leftover `# TODO` lines, and the repeated mid-file imports.
+- [ ] Add `pyproject.toml` with pinned versions, a CLI or YAML config, and one place where seeds are set.
+- [ ] Add `tests/`: RPN evaluator edge cases, strict vs. fail-open verifier cases, solver correctness, and the leakage check above as a regression test. Wire it to GitHub Actions.
+- [ ] Rewrite this README as a short technical report — motivation, method with the GRPO objective, results table with CIs, plots, limitations, references — and keep the Deep-ML credit as a one-line footnote rather than a step checklist.
+
+## References
+
+- [Shao et al. 2024, "DeepSeekMath" (GRPO)](https://arxiv.org/abs/2402.03300)
+- [Liu et al. 2025, "Understanding R1-Zero-Like Training: A Critical Perspective" (Dr. GRPO)](https://arxiv.org/abs/2503.20783)
+- [Yue et al. 2025, "Does Reinforcement Learning Really Incentivize Reasoning Capacity in LLMs Beyond the Base Model?"](https://arxiv.org/abs/2504.13837)
+- [Chen et al. 2021, "Evaluating Large Language Models Trained on Code" (unbiased pass@k)](https://arxiv.org/abs/2107.03374)
