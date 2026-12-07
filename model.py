@@ -494,8 +494,68 @@ def rollout(policy, ref, tasks, G, generator, strict=True, normalize_std=True):
         "reasons": reasons,
     }
 
-# Step 19 - train_grpo (not yet solved)
-# TODO: implement
+# Step 19 - train_grpo
+import random
+import torch
+import torch.nn as nn
+
+
+def train_grpo(policy, ref, tasks, steps, cfg, seed=0, strict=True):
+    # TODO: rollout, cfg["epochs"] clipped updates per rollout, history of float records
+    rng = random.Random(seed)
+    generator = torch.Generator(device=next(policy.parameters()).device).manual_seed(seed)
+    opt = torch.optim.AdamW(policy.parameters(), lr=cfg["lr"])
+
+    history = []
+    ref.eval()
+
+    for step in range(steps):
+        batch = rng.sample(tasks, cfg["batch"])
+        out = rollout(
+            policy,
+            ref,
+            batch,
+            cfg["group"],
+            generator,
+            strict=strict,
+            normalize_std=cfg["normalize_std"],
+        )
+
+        last_stats = None
+        last_loss = None
+
+        policy.train()
+        for _ in range(cfg["epochs"]):
+            logp = completion_logprobs(policy, out["seqs"])
+            loss, stats = grpo_loss(
+                logp,
+                out["old_logp"],
+                out["ref_logp"],
+                out["advantages"],
+                out["mask"],
+                clip_eps=cfg["clip_eps"],
+                beta=cfg["beta"],
+            )
+            opt.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(policy.parameters(), max_norm=1.0)
+            opt.step()
+
+            last_loss = float(loss.detach())
+            last_stats = stats
+
+        history.append(
+            {
+                "step": step,
+                "reward": float(out["rewards"].mean().item()),
+                "loss": last_loss,
+                "pg": float(last_stats["pg"]),
+                "kl": float(last_stats["kl"]),
+                "clip_frac": float(last_stats["clip_frac"]),
+            }
+        )
+
+    return history
 
 # Step 20 - completion_entropy (not yet solved)
 # TODO: implement
