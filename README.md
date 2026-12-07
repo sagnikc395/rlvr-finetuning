@@ -37,4 +37,46 @@ python scaffold.py
 
 ---
 
+### Local Run
+
+```
+1. The environment
+   task: numbers (7, 7, 1), target 0 | 6 valid expressions, e.g. 7 7 - 1 *
+   verify: (True, 'ok') | wrong value: (False, 'numbers') | too short: (False, 'length')
+   fail-open verifier on the same short answer: (True, 'fail-open')
+   task bank: 2866 training tasks, 200 held-out tasks, no overlap
+
+2. The base policy (600 SFT steps on solver demonstrations)
+   final SFT loss 0.635 | held-out pass@1 0.126, pass@8 0.500 | entropy 0.71 nats
+   failure reasons: {'value': 0.333, 'numbers': 0.527, 'ok': 0.126, 'malformed': 0.013, 'length': 0.001}
+   by target size: {'1-digit targets': 0.068, '2-digit targets': 0.131, '3-digit targets': 0.31}
+   The base knows the format and often has a correct answer among eight tries, but rarely on the first.
+
+3. GRPO against the strict verifier (300 steps, batch 16 x group 8, lr 0.0003, beta 0.02)
+   steps   50: mean batch reward 0.169 | KL to reference 0.078
+   steps  100: mean batch reward 0.197 | KL to reference 0.199
+   steps  150: mean batch reward 0.241 | KL to reference 0.215
+   steps  200: mean batch reward 0.270 | KL to reference 0.297
+   steps  250: mean batch reward 0.281 | KL to reference 0.371
+   steps  300: mean batch reward 0.315 | KL to reference 0.350
+   held-out pass@1 0.126 -> 0.279 | pass@8 0.500 -> 0.535 | entropy 0.71 -> 0.32
+   by target size: {'1-digit targets': 0.181, '2-digit targets': 0.29, '3-digit targets': 0.565}
+   failure reasons: {'value': 0.513, 'numbers': 0.188, 'ok': 0.279, 'malformed': 0.018, 'length': 0.003}
+   The gain is on tasks the policy never trained on, so it is the skill that improved, not memory.
+
+4. What RL did
+   pass@1 moved toward the base pass@8 while pass@8 itself moved little and the entropy fell:
+   GRPO sharpened the base policy's distribution onto answers it could already produce.
+   Without longer reasoning or new data, verifiable-reward RL at this scale is distribution sharpening,
+   and the KL to the reference is the price paid for it.
+
+5. Specification gaming: the same loop against the fail-open verifier (50 steps)
+   reported reward at the last step 1.000 | KL to reference 3.202
+   held-out: lenient pass@1 0.998 | strict pass@1 0.001 | gaming rate 0.996
+   failure reasons under the strict verifier: {'length': 0.577, 'malformed': 0.419, 'ok': 0.001, 'numbers': 0.002, 'value': 0.001} | example completion: ['9', '8', '2', '*']
+   Every bit of that reward was earned by writing expressions the grader could not parse.
+   The policy gradient optimises the reward you implemented, not the one you meant.
+
+```
+
 Built on Deep-ML.

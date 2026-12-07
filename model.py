@@ -559,6 +559,7 @@ def train_grpo(policy, ref, tasks, steps, cfg, seed=0, strict=True):
 
 # Step 20 - completion_entropy
 import torch
+import torch.nn.functional as F
 
 
 @torch.no_grad()
