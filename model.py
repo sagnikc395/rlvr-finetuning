@@ -582,8 +582,81 @@ def completion_entropy(policy, seqs, mask):
     denom = mask_f.sum().clamp_min(1.0)
     return float((entropy * mask_f).sum() / denom)
 
-# Step 21 - evaluate (not yet solved)
-# TODO: implement
+# Step 21 - evaluate
+import torch
+from collections import Counter
+
+
+@torch.no_grad()
+def evaluate(policy, tasks, k, generator):
+    # TODO: one sampling pass -> pass1, passk, lenient_pass1, gaming, entropy, by_digits, reasons, example
+    B = len(tasks)
+    if B == 0 or k <= 0:
+        return {
+            "pass1": 0.0,
+            "passk": 0.0,
+            "lenient_pass1": 0.0,
+            "gaming": 0.0,
+            "entropy": 0.0,
+            "by_digits": {},
+            "reasons": {},
+            "example": [],
+        }
+
+    device = next(policy.parameters()).device
+    encoded = [
+        torch.as_tensor(encode_task(nums, target), dtype=torch.long, device=device)
+        for nums, target in tasks
+    ]
+    prompts = torch.stack(encoded, dim=0)
+
+    was_training = policy.training
+    policy.eval()
+    try:
+        seqs, _ = sample_completions(policy, prompts, k, generator)
+        strict_rewards, strict_reasons = group_rewards(tasks, seqs, k, strict=True)
+        lenient_rewards, _ = group_rewards(tasks, seqs, k, strict=False)
+
+        comp_ids = seqs[:, PROMPT_LEN:]
+        mask = torch.ones_like(comp_ids, dtype=torch.float32, device=device)
+        entropy = completion_entropy(policy, seqs, mask)
+    finally:
+        policy.train(was_training)
+
+    strict_pass = strict_rewards > 0.5
+    lenient_pass = lenient_rewards > 0.5
+
+    pass1 = float(strict_pass.to(torch.float32).mean().item())
+    passk = float(strict_pass.any(dim=1).to(torch.float32).mean().item())
+    lenient_pass1 = float(lenient_pass.to(torch.float32).mean().item())
+    gaming = float(((lenient_pass & ~strict_pass).to(torch.float32)).mean().item())
+
+    by_digits = {}
+    for d in (1, 2, 3):
+        task_indices = [i for i, (_, target) in enumerate(tasks) if len(str(target)) == d]
+        if task_indices:
+            sub = strict_pass[task_indices].to(torch.float32).mean().item()
+            by_digits[d] = float(sub)
+
+    total_samples = B * k
+    counts = Counter(strict_reasons)
+    reasons = {
+        reason: round(count / total_samples, 3)
+        for reason, count in counts.items()
+    }
+
+    example = list(decode_completion(comp_ids[0]))
+
+    return {
+        "pass1": pass1,
+        "passk": passk,
+        "lenient_pass1": lenient_pass1,
+        "gaming": gaming,
+        "entropy": float(entropy),
+        "by_digits": by_digits,
+        "reasons": reasons,
+        "example": example,
+    }
 
 # Step 22 - build_base (not yet solved)
 # TODO: implement
