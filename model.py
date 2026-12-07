@@ -412,8 +412,43 @@ def kl_k3(logp, ref_logp):
     d = ref_logp.detach() - logp
     return torch.exp(d) - d - 1.0
 
-# Step 17 - grpo_loss (not yet solved)
-# TODO: implement
+# Step 17 - grpo_loss
+import torch
+
+
+def grpo_loss(logp, old_logp, ref_logp, advantages, mask, clip_eps=0.2, beta=0.02):
+    # TODO: clipped surrogate + beta * k3, masked per-token average; return (loss, stats)
+    old_lp = old_logp.detach()
+    adv = advantages.to(dtype=logp.dtype)
+    if adv.ndim < logp.ndim:
+        adv = adv.view(*adv.shape, *([1] * (logp.ndim - adv.ndim)))
+
+    mask_f = mask.to(dtype=logp.dtype)
+    denom = mask_f.sum().clamp_min(1.0)
+
+    ratio = torch.exp(logp - old_lp)
+    surr1 = ratio * adv
+    surr2 = torch.clamp(ratio, 1.0 - clip_eps, 1.0 + clip_eps) * adv
+    surrogate = torch.minimum(surr1, surr2)
+
+    pg_loss = -(surrogate * mask_f).sum() / denom
+    k3 = kl_k3(logp, ref_logp)
+    kl_loss = (k3 * mask_f).sum() / denom
+    loss = pg_loss + beta * kl_loss
+
+    with torch.no_grad():
+        clipped = (
+            ((ratio < 1.0 - clip_eps) & (adv < 0))
+            | ((ratio > 1.0 + clip_eps) & (adv > 0))
+        ).to(dtype=logp.dtype)
+        pg_val = float(pg_loss.detach())
+        stats = {
+            "pg": 0.0 if pg_val == 0.0 else pg_val,
+            "kl": float(kl_loss.detach()),
+            "clip_frac": float((clipped * mask_f).sum() / denom),
+        }
+
+    return loss, stats
 
 # Step 18 - rollout (not yet solved)
 # TODO: implement
